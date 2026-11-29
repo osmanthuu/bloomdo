@@ -1,4 +1,4 @@
-﻿import os
+import os
 import sqlite3
 import json
 import uuid
@@ -9,6 +9,11 @@ from email.mime.multipart import MIMEMultipart
 from datetime import datetime, date, timedelta
 from flask import Flask, render_template, request, jsonify, send_from_directory, Response, session, redirect
 from werkzeug.security import generate_password_hash, check_password_hash
+import secrets
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
+from datetime import datetime, timedelta
 from dotenv import load_dotenv
 import pypdf
 
@@ -36,8 +41,17 @@ def init_db():
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         username TEXT UNIQUE NOT NULL COLLATE NOCASE,
         password_hash TEXT NOT NULL,
+        email TEXT DEFAULT '',
+        security_question_1 TEXT DEFAULT '',
+        security_answer_1_hash TEXT DEFAULT '',
+        security_question_2 TEXT DEFAULT '',
+        security_answer_2_hash TEXT DEFAULT '',
+        reset_token TEXT DEFAULT NULL,
+        reset_token_expiry TEXT DEFAULT NULL,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+    -- Migrate existing users table (add columns if missing)
+    CREATE TABLE IF NOT EXISTS users_migration_done (id INTEGER PRIMARY KEY);
 
     CREATE TABLE IF NOT EXISTS tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -294,8 +308,19 @@ def auth_register():
     if existing:
         return jsonify({'error': 'Username is already taken. Please choose another cute name! 🌸'}), 409
 
+    email = data.get('email', '').strip()
+    sq1 = data.get('security_question_1', '').strip()
+    sa1 = data.get('security_answer_1', '').strip().lower()
+    sq2 = data.get('security_question_2', '').strip()
+    sa2 = data.get('security_answer_2', '').strip().lower()
+
     hashed = generate_password_hash(password)
-    user_id = execute_db("INSERT INTO users (username, password_hash) VALUES (?, ?)", (username, hashed))
+    sa1_hash = generate_password_hash(sa1) if sa1 else ''
+    sa2_hash = generate_password_hash(sa2) if sa2 else ''
+    user_id = execute_db(
+        "INSERT INTO users (username, password_hash, email, security_question_1, security_answer_1_hash, security_question_2, security_answer_2_hash) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (username, hashed, email, sq1, sa1_hash, sq2, sa2_hash)
+    )
 
     # Initialize categories & lists for this new user
     seed_defaults_for_user(user_id)
@@ -324,19 +349,207 @@ def auth_login():
     if not user or not check_password_hash(user['password_hash'], password):
         return jsonify({'success': False, 'error': 'Invalid username or password.'}), 401
 
+    remember_me = data.get('remember_me', False)
+    session.permanent = bool(remember_me)
+    if remember_me:
+        app.permanent_session_lifetime = timedelta(days=30)
     session['user_id'] = user['id']
     session['username'] = user['username']
 
     return jsonify({
         'success': True,
         'username': user['username'],
-        'user_id': user['id']
+        'user_id': user['id'],
+        'remember_me': bool(remember_me)
     })
 
 @app.route('/api/auth/logout', methods=['POST'])
 def auth_logout():
     session.clear()
     return jsonify({'success': True, 'message': 'Logged out safely! 🌸'})
+# --- MIGRATION: add new columns to existing users table ---
+def migrate_users_table():
+    conn = get_db()
+    cur = conn.cursor()
+    new_cols = [
+        ('email', "TEXT DEFAULT ''"),
+        ('security_question_1', "TEXT DEFAULT ''"),
+        ('security_answer_1_hash', "TEXT DEFAULT ''"),
+        ('security_question_2', "TEXT DEFAULT ''"),
+        ('security_answer_2_hash', "TEXT DEFAULT ''"),
+        ('reset_token', 'TEXT DEFAULT NULL'),
+        ('reset_token_expiry', 'TEXT DEFAULT NULL'),
+    ]
+    existing = [row[1] for row in cur.execute('PRAGMA table_info(users)').fetchall()]
+    for col_name, col_def in new_cols:
+        if col_name not in existing:
+            cur.execute(f'ALTER TABLE users ADD COLUMN {col_name} {col_def}')
+    conn.commit()
+    conn.close()
+
+migrate_users_table()
+
+# --- FORGOT PASSWORD PAGE ---
+@app.route('/forgot-password')
+def forgot_password_page():
+    error = request.args.get('error', '')
+    return render_template('forgot_password.html', error=error)
+
+# --- RESET PASSWORD PAGE (via email token) ---
+@app.route('/reset-password/<token>')
+def reset_password_page(token):
+    user = query_db(
+        'SELECT id, username FROM users WHERE reset_token = ? AND reset_token_expiry > ?',
+        (token, datetime.utcnow().isoformat()), one=True)
+    if not user:
+        return render_template('forgot_password.html', error='This reset link has expired or is invalid.')
+    return render_template('reset_password.html', token=token, username=user['username'])
+
+# --- API: Verify diary password (uses login password) ---
+@app.route('/api/auth/verify-diary-password', methods=['POST'])
+@login_required
+def verify_diary_password():
+    data = request.json or {}
+    password = data.get('password', '').strip()
+    user_id = get_current_user_id()
+    user = query_db('SELECT password_hash FROM users WHERE id = ?', (user_id,), one=True)
+    if user and check_password_hash(user['password_hash'], password):
+        return jsonify({'success': True})
+    return jsonify({'success': False, 'error': 'Incorrect password.'}), 401
+
+# --- API: Setup / update security recovery info ---
+@app.route('/api/auth/setup-recovery', methods=['POST'])
+@login_required
+def setup_recovery():
+    data = request.json or {}
+    user_id = get_current_user_id()
+    sets, params = [], []
+    if data.get('email'):
+        sets.append('email = ?'); params.append(data['email'].strip())
+    if data.get('security_question_1') and data.get('security_answer_1'):
+        sets.append('security_question_1 = ?'); params.append(data['security_question_1'].strip())
+        sets.append('security_answer_1_hash = ?'); params.append(generate_password_hash(data['security_answer_1'].strip().lower()))
+    if data.get('security_question_2') and data.get('security_answer_2'):
+        sets.append('security_question_2 = ?'); params.append(data['security_question_2'].strip())
+        sets.append('security_answer_2_hash = ?'); params.append(generate_password_hash(data['security_answer_2'].strip().lower()))
+    if not sets:
+        return jsonify({'error': 'Nothing to update.'}), 400
+    params.append(user_id)
+    execute_db(f'UPDATE users SET {", ".join(sets)} WHERE id = ?', params)
+    return jsonify({'success': True, 'message': 'Recovery info saved! 🌸'})
+
+# --- API: Get current user recovery info ---
+@app.route('/api/auth/recovery-info', methods=['GET'])
+@login_required
+def get_recovery_info():
+    user_id = get_current_user_id()
+    user = query_db('SELECT email, security_question_1, security_question_2 FROM users WHERE id = ?',
+                    (user_id,), one=True)
+    return jsonify({
+        'email': user['email'] or '',
+        'security_question_1': user['security_question_1'] or '',
+        'security_question_2': user['security_question_2'] or ''
+    })
+
+# --- API: Get security questions for a user (public, for forgot-password) ---
+@app.route('/api/auth/security-questions', methods=['POST'])
+def get_security_questions():
+    data = request.json or {}
+    username = data.get('username', '').strip()
+    user = query_db(
+        'SELECT security_question_1, security_question_2 FROM users WHERE username = ? COLLATE NOCASE',
+        (username,), one=True)
+    if not user:
+        return jsonify({'error': 'User not found.'}), 404
+    if not user['security_question_1']:
+        return jsonify({'error': 'No security questions set for this account.'}), 404
+    return jsonify({
+        'question_1': user['security_question_1'],
+        'question_2': user['security_question_2'] or ''
+    })
+
+# --- API: Verify security answers & reset password ---
+@app.route('/api/auth/reset-via-questions', methods=['POST'])
+def reset_via_questions():
+    data = request.json or {}
+    username = data.get('username', '').strip()
+    answer_1 = data.get('answer_1', '').strip().lower()
+    answer_2 = data.get('answer_2', '').strip().lower()
+    new_password = data.get('new_password', '').strip()
+    if not new_password or len(new_password) < 4:
+        return jsonify({'error': 'New password must be at least 4 characters.'}), 400
+    user = query_db('SELECT * FROM users WHERE username = ? COLLATE NOCASE', (username,), one=True)
+    if not user:
+        return jsonify({'error': 'User not found.'}), 404
+    ok1 = user['security_answer_1_hash'] and check_password_hash(user['security_answer_1_hash'], answer_1)
+    ok2 = (not user['security_question_2']) or (
+        user['security_answer_2_hash'] and check_password_hash(user['security_answer_2_hash'], answer_2))
+    if not (ok1 and ok2):
+        return jsonify({'error': 'Incorrect answers. Please try again.'}), 401
+    execute_db('UPDATE users SET password_hash = ? WHERE id = ?',
+               (generate_password_hash(new_password), user['id']))
+    return jsonify({'success': True, 'message': 'Password reset! You can now log in. 🌸'})
+
+# --- API: Send password reset email ---
+@app.route('/api/auth/forgot-password-email', methods=['POST'])
+def forgot_password_email():
+    data = request.json or {}
+    username = data.get('username', '').strip()
+    user = query_db('SELECT id, email FROM users WHERE username = ? COLLATE NOCASE', (username,), one=True)
+    if not user or not user['email']:
+        return jsonify({'error': 'No email found for this account. Use security questions instead.'}), 404
+    token = secrets.token_urlsafe(32)
+    expiry = (datetime.utcnow() + timedelta(hours=1)).isoformat()
+    execute_db('UPDATE users SET reset_token = ?, reset_token_expiry = ? WHERE id = ?',
+               (token, expiry, user['id']))
+    smtp_host = os.getenv('SMTP_HOST', '')
+    smtp_port = int(os.getenv('SMTP_PORT', 587))
+    smtp_user = os.getenv('SMTP_USER', '')
+    smtp_pass = os.getenv('SMTP_PASS', '')
+    smtp_sender = os.getenv('SMTP_SENDER', smtp_user)
+    app_url = os.getenv('APP_URL', request.host_url.rstrip('/'))
+    reset_link = f"{app_url}/reset-password/{token}"
+    if not smtp_host or not smtp_user:
+        # No SMTP configured — return the link so user can copy it (dev mode)
+        return jsonify({
+            'error': 'Email not configured on this server.',
+            'dev_reset_link': reset_link
+        }), 503
+    try:
+        msg = MIMEMultipart('alternative')
+        msg['Subject'] = 'BloomDo Password Reset 🌸'
+        msg['From'] = smtp_sender
+        msg['To'] = user['email']
+        body = (f'<p>Hi {username}!</p>'
+                f'<p>Click <a href="{reset_link}">here</a> to reset your BloomDo password.</p>'
+                f'<p>This link expires in 1 hour.</p>')
+        msg.attach(MIMEText(body, 'html'))
+        server = smtplib.SMTP(smtp_host, smtp_port)
+        server.starttls()
+        server.login(smtp_user, smtp_pass)
+        server.sendmail(smtp_sender, user['email'], msg.as_string())
+        server.quit()
+        return jsonify({'success': True, 'message': 'Reset link sent to your email! 🌸'})
+    except Exception as e:
+        return jsonify({'error': f'Failed to send email: {str(e)}'}), 500
+
+# --- API: Complete password reset via email token ---
+@app.route('/api/auth/reset-password-token', methods=['POST'])
+def reset_password_token():
+    data = request.json or {}
+    token = data.get('token', '').strip()
+    new_password = data.get('new_password', '').strip()
+    if not new_password or len(new_password) < 4:
+        return jsonify({'error': 'Password must be at least 4 characters.'}), 400
+    user = query_db(
+        'SELECT id FROM users WHERE reset_token = ? AND reset_token_expiry > ?',
+        (token, datetime.utcnow().isoformat()), one=True)
+    if not user:
+        return jsonify({'error': 'Reset link expired. Please request a new one.'}), 400
+    execute_db('UPDATE users SET password_hash = ?, reset_token = NULL, reset_token_expiry = NULL WHERE id = ?',
+               (generate_password_hash(new_password), user['id']))
+    return jsonify({'success': True, 'message': 'Password reset! Please log in. 🌸'})
+
 
 # --- TASKS API ---
 @app.route('/api/tasks', methods=['GET'])

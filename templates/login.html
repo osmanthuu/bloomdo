@@ -112,6 +112,15 @@
         <input type="password" id="login-password" class="form-input" placeholder="Enter your password" autocomplete="current-password" />
       </div>
 
+      <!-- Remember Me + Forgot Password row -->
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:10px; font-size:0.85rem;">
+        <label style="display:flex; align-items:center; gap:7px; cursor:pointer; color:var(--text-muted);">
+          <input type="checkbox" id="remember-me" style="accent-color:var(--accent); width:15px; height:15px;" />
+          Remember me 🌸
+        </label>
+        <a href="/forgot-password" style="color:var(--accent); text-decoration:none; font-size:0.82rem;">Forgot password? 🔑</a>
+      </div>
+
       <button type="button" id="btn-submit-login" class="btn-primary bloom-hover" style="width: 100%; justify-content: center; padding: 12px; font-size: 1rem; margin-top: 14px;">
         Log In to My To-Dos 🌸
       </button>
@@ -193,10 +202,11 @@
       }
 
       try {
+        const rememberMe = document.getElementById('remember-me').checked;
         const res = await fetch('/api/auth/login', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ username, password, remember_me: rememberMe })
         });
         const data = await res.json();
         if (res.ok && data.success) {
@@ -237,10 +247,19 @@
       }
 
       try {
+        const email = document.getElementById('reg-email').value.trim();
+        const sq1 = document.getElementById('reg-sq1').value.trim();
+        const sa1 = document.getElementById('reg-sa1').value.trim();
+        const sq2 = document.getElementById('reg-sq2').value.trim();
+        const sa2 = document.getElementById('reg-sa2').value.trim();
         const res = await fetch('/api/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({
+            username, password, email,
+            security_question_1: sq1, security_answer_1: sa1,
+            security_question_2: sq2, security_answer_2: sa2
+          })
         });
         const data = await res.json();
         if (res.ok && data.success) {
