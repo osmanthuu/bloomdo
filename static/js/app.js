@@ -1706,17 +1706,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   // --- INACTIVITY AUTO-LOCK & PANIC LOCK ---
   function lockApp() {
-    if (!state.currentUser) return;
-    fetch('/api/auth/logout', { method: 'POST' }).then(() => {
-      state.currentUser = null;
-      state.tasks = [];
-      document.querySelector('.app-container').style.display = 'none';
-      document.getElementById('auth-portal-screen').style.display = 'flex';
-      setAuthMode('login');
-      const pwInput = document.getElementById('auth-password-input');
-      if (pwInput) pwInput.value = '';
-      showToast('App locked for your privacy! 🔒');
-    });
+    window.location.href = '/logout';
   }
 
   function setupInactivityTimer() {
