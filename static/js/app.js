@@ -310,7 +310,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     const allItem = document.createElement('div');
     allItem.className = `list-menu-item ${state.currentList === 'All' ? 'active' : ''}`;
     allItem.innerHTML = `<span>🌈 All Tasks</span><span class="list-item-badge">${state.tasks.length}</span>`;
-    allItem.onclick = () => { state.currentList = 'All'; loadTasks().then(renderTasksList); };
+    allItem.onclick = () => {
+      state.currentList = 'All';
+      renderListsMenu();
+      loadTasks().then(() => { renderTasksList(); renderListsMenu(); });
+    };
     container.appendChild(allItem);
 
     state.lists.forEach(l => {
@@ -320,12 +324,12 @@ document.addEventListener('DOMContentLoaded', async () => {
         <span>${l.icon} ${l.name} ${l.is_locked ? '🔒' : ''}</span>
       `;
       el.onclick = () => {
-        if (l.is_locked && !sessionStorage.getItem(`unlocked_list_${l.name}`)) {
+        if (l.is_locked) {
           promptLockedList(l.name);
         } else {
           state.currentList = l.name;
-          loadTasks().then(renderTasksList);
           renderListsMenu();
+          loadTasks().then(() => { renderTasksList(); });
         }
       };
       container.appendChild(el);
@@ -333,21 +337,21 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function promptLockedList(listName) {
-    const entered = prompt(`🔒 "${listName}" is a secret locked list. Enter your login password:`);
-    if (entered) {
+    const entered = prompt(`🔒 "${listName}" is password protected. Enter your login password to open your Secret Diary:`);
+    if (entered !== null && entered.trim() !== '') {
       fetch('/api/auth/verify-diary-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: entered })
+        body: JSON.stringify({ password: entered.trim() })
       }).then(r => r.json()).then(res => {
         if (res.success) {
           sessionStorage.setItem(`unlocked_list_${listName}`, 'true');
-          state.currentList = listName;
-          loadTasks().then(renderTasksList);
-          renderListsMenu();
+          window.location.href = '/diary';
         } else {
-          showToast(res.error || 'Incorrect password for secret list! 🌸');
+          showToast(res.error || 'Incorrect password for Secret Diary! 🌸');
         }
+      }).catch(() => {
+        showToast('Could not verify password. Please try again! 🌸');
       });
     }
   }
@@ -373,6 +377,17 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function renderTasksList() {
+    const activeTitleEl = document.getElementById('active-list-title');
+    const activeCountEl = document.getElementById('active-list-count');
+    if (activeTitleEl) {
+      const listIcon = state.currentList === 'All' ? '🌈 All Tasks' : state.currentList;
+      const catSuffix = state.currentCategory !== 'All' ? ` • 🏷️ ${state.currentCategory}` : '';
+      activeTitleEl.textContent = `${listIcon}${catSuffix}`;
+    }
+    if (activeCountEl) {
+      activeCountEl.textContent = `${state.tasks.length} ${state.tasks.length === 1 ? 'task' : 'tasks'}`;
+    }
+
     if (!taskListEl) return;
     taskListEl.innerHTML = '';
 
@@ -789,13 +804,22 @@ document.addEventListener('DOMContentLoaded', async () => {
         renderParserChips(null);
         window.pastelAudio.playPop();
         showToast(`Added: "${payload.title}" 🌸`);
+        if (state.currentFilter === 'completed' || state.currentFilter === 'archived') {
+          state.currentFilter = 'all';
+          document.querySelectorAll('.filter-pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+        }
         await loadTasks();
         renderTasksList();
+        renderListsMenu();
         renderProgressAndStreak();
         renderEatTheFrog();
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showToast(errData.error || 'Could not add task. Please try again! 🌸');
       }
     } catch (e) {
       console.log('Error adding task:', e);
+      showToast('Error adding task. Please try again! 🌸');
     }
   }
 

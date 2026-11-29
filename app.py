@@ -170,6 +170,18 @@ def init_db():
         data_json TEXT NOT NULL,
         created_at TEXT DEFAULT CURRENT_TIMESTAMP
     );
+
+    CREATE TABLE IF NOT EXISTS diary_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        user_id INTEGER NOT NULL,
+        title TEXT DEFAULT '',
+        content TEXT NOT NULL,
+        mood TEXT DEFAULT '🌸',
+        entry_date TEXT NOT NULL,
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+    );
     ''')
 
     # Seed Default Stickers Catalog (locked by default)
@@ -414,8 +426,87 @@ def verify_diary_password():
     user_id = get_current_user_id()
     user = query_db('SELECT password_hash FROM users WHERE id = ?', (user_id,), one=True)
     if user and check_password_hash(user['password_hash'], password):
+        session['diary_unlocked'] = True
         return jsonify({'success': True})
     return jsonify({'success': False, 'error': 'Incorrect password.'}), 401
+
+# --- SECRET DIARY PAGE & API ---
+@app.route('/diary')
+def diary_page():
+    user_id = session.get('user_id')
+    if not user_id:
+        return redirect('/login')
+    user = query_db("SELECT id, username FROM users WHERE id = ?", (user_id,), one=True)
+    if not user:
+        session.clear()
+        return redirect('/login')
+    return render_template('diary.html', username=user['username'], unlocked=bool(session.get('diary_unlocked')))
+
+@app.route('/api/diary/lock', methods=['POST'])
+@login_required
+def lock_diary():
+    session.pop('diary_unlocked', None)
+    return jsonify({'success': True})
+
+@app.route('/api/diary', methods=['GET'])
+@login_required
+def get_diary_entries():
+    if not session.get('diary_unlocked'):
+        return jsonify({'error': 'Diary is locked. Please enter your password.'}), 403
+    user_id = get_current_user_id()
+    rows = query_db(
+        'SELECT id, title, content, mood, entry_date, created_at, updated_at FROM diary_entries WHERE user_id = ? ORDER BY entry_date DESC, id DESC',
+        (user_id,))
+    return jsonify([dict(r) for r in rows])
+
+@app.route('/api/diary', methods=['POST'])
+@login_required
+def create_diary_entry():
+    if not session.get('diary_unlocked'):
+        return jsonify({'error': 'Diary is locked. Please enter your password.'}), 403
+    user_id = get_current_user_id()
+    data = request.json or {}
+    title = (data.get('title') or '').strip()
+    content = (data.get('content') or '').strip()
+    mood = (data.get('mood') or '🌸').strip()
+    entry_date = (data.get('entry_date') or datetime.utcnow().strftime('%Y-%m-%d')).strip()
+    if not content:
+        return jsonify({'error': 'Please write something in your diary before saving! 🌸'}), 400
+    entry_id = execute_db(
+        'INSERT INTO diary_entries (user_id, title, content, mood, entry_date) VALUES (?, ?, ?, ?, ?)',
+        (user_id, title, content, mood, entry_date))
+    row = query_db('SELECT * FROM diary_entries WHERE id = ?', (entry_id,), one=True)
+    return jsonify(dict(row)), 201
+
+@app.route('/api/diary/<int:entry_id>', methods=['PUT'])
+@login_required
+def update_diary_entry(entry_id):
+    if not session.get('diary_unlocked'):
+        return jsonify({'error': 'Diary is locked. Please enter your password.'}), 403
+    user_id = get_current_user_id()
+    data = request.json or {}
+    title = (data.get('title') or '').strip()
+    content = (data.get('content') or '').strip()
+    mood = (data.get('mood') or '🌸').strip()
+    entry_date = (data.get('entry_date') or datetime.utcnow().strftime('%Y-%m-%d')).strip()
+    if not content:
+        return jsonify({'error': 'Diary entry cannot be empty.'}), 400
+    execute_db(
+        'UPDATE diary_entries SET title = ?, content = ?, mood = ?, entry_date = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND user_id = ?',
+        (title, content, mood, entry_date, entry_id, user_id))
+    row = query_db('SELECT * FROM diary_entries WHERE id = ? AND user_id = ?', (entry_id, user_id), one=True)
+    if not row:
+        return jsonify({'error': 'Entry not found.'}), 404
+    return jsonify(dict(row))
+
+@app.route('/api/diary/<int:entry_id>', methods=['DELETE'])
+@login_required
+def delete_diary_entry(entry_id):
+    if not session.get('diary_unlocked'):
+        return jsonify({'error': 'Diary is locked. Please enter your password.'}), 403
+    user_id = get_current_user_id()
+    execute_db('DELETE FROM diary_entries WHERE id = ? AND user_id = ?', (entry_id, user_id))
+    return jsonify({'success': True})
 
 # --- API: Setup / update security recovery info ---
 @app.route('/api/auth/setup-recovery', methods=['POST'])

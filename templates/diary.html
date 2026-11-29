@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="pink">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Secret Diary 🔒🌸 BloomDo</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icons/icon.svg">
+  <link rel="stylesheet" href="/static/css/themes.css">
+  <link rel="stylesheet" href="/static/css/animations.css">
+  <link rel="stylesheet" href="/static/css/style.css">
+  <style>
+    body {
+      background-color: var(--bg-primary);
+      min-height: 100vh;
+      font-family: 'Quicksand', sans-serif;
+      color: var(--text-primary);
+      margin: 0;
+      padding: 20px;
+    }
+    .diary-container {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .diary-header {
+      background: var(--card-bg);
+      border: 2px solid var(--card-border);
+      border-radius: 24px;
+      padding: 16px 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: var(--shadow-soft);
+      margin-bottom: 20px;
+    }
+    .diary-lock-card {
+      background: var(--card-bg);
+      border: 2px solid var(--card-border);
+      border-radius: 32px;
+      padding: 40px 32px;
+      max-width: 420px;
+      margin: 70px auto;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(244, 114, 182, 0.18);
+      animation: cutePop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .diary-layout {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 780px) {
+      .diary-layout { grid-template-columns: 1fr; }
+    }
+    .diary-sidebar {
+      background: var(--card-bg);
+      border: 2px solid var(--card-border);
+      border-radius: 24px;
+      padding: 18px;
+      box-shadow: var(--shadow-soft);
+    }
+    .diary-entry-item {
+      padding: 12px 14px;
+      border-radius: 14px;
+      cursor: pointer;
+      border: 1.5px solid transparent;
+      margin-bottom: 8px;
+      background: var(--bg-secondary);
+      transition: all 0.2s;
+    }
+    .diary-entry-item:hover {
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .diary-entry-item.active {
+      border-color: var(--accent);
+      background: var(--card-bg);
+      box-shadow: 0 4px 12px rgba(244, 114, 182, 0.18);
+    }
+    .diary-paper {
+      background: var(--card-bg);
+      border: 2px solid var(--card-border);
+      border-radius: 28px;
+      padding: 28px 30px;
+      box-shadow: var(--shadow-soft);
+      position: relative;
+    }
+    .diary-washi {
+      width: 90px;
+      height: 18px;
+      background: rgba(244, 114, 182, 0.35);
+      border-radius: 4px;
+      margin: -38px auto 16px auto;
+      transform: rotate(-1.5deg);
+    }
+    .diary-textarea {
+      width: 100%;
+      min-height: 340px;
+      border: 1.5px solid var(--card-border);
+      border-radius: 18px;
+      padding: 18px;
+      font-family: inherit;
+      font-size: 1rem;
+      line-height: 1.8;
+      background: repeating-linear-gradient(
+        transparent,
+        transparent 31px,
+        rgba(244, 114, 182, 0.14) 31px,
+        rgba(244, 114, 182, 0.14) 32px
+      );
+      background-color: var(--bg-secondary);
+      color: var(--text-primary);
+      resize: vertical;
+      box-sizing: border-box;
+    }
+    .diary-textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .mood-pill {
+      padding: 6px 10px;
+      border-radius: 12px;
+      border: 1.5px solid var(--card-border);
+      background: var(--bg-secondary);
+      cursor: pointer;
+      font-size: 1.15rem;
+      transition: transform 0.15s;
+    }
+    .mood-pill.active {
+      border-color: var(--accent);
+      background: var(--card-bg);
+      transform: scale(1.12);
+      box-shadow: 0 2px 8px rgba(244, 114, 182, 0.25);
+    }
+    .btn-soft {
+      background: var(--bg-secondary);
+      border: 1.5px solid var(--card-border);
+      color: var(--text-primary);
+      border-radius: 14px;
+      padding: 9px 16px;
+      font-family: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.9rem;
+    }
+    .btn-soft:hover { border-color: var(--accent); }
+    .toast-box {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--accent);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 16px;
+      font-weight: 700;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.15);
+      display: none;
+      z-index: 9999;
+    }
+  </style>
+</head>
+<body>
+<script>
+  try {
+    const s = JSON.parse(localStorage.getItem('pastel_todo_settings') || '{}');
+    if (s.theme) document.documentElement.setAttribute('data-theme', s.theme);
+  } catch (e) {}
+</script>
+
+<div class="diary-container">
+  {% if not unlocked %}
+  <!-- LOCK SCREEN -->
+  <div class="diary-lock-card">
+    <div style="font-size: 3rem; margin-bottom: 8px;">🔒</div>
+    <h2 style="margin: 0 0 6px 0; color: var(--accent-hover);">Secret Diary</h2>
+    <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 20px;">
+      Hi <strong>{{ username }}</strong>! Enter your login password to open your private diary 🌸
+    </p>
+    <div id="lock-error" style="display:none; background:#ffe4e6; color:#be123c; padding:10px; border-radius:12px; margin-bottom:14px; font-size:0.88rem;"></div>
+    <input type="password" id="diary-unlock-pw" class="form-input" placeholder="Enter your password" autocomplete="current-password" style="margin-bottom: 14px;" />
+    <button type="button" id="btn-unlock-diary" class="btn-primary bloom-hover" style="width:100%; justify-content:center; padding:12px;">
+      Unlock My Diary 📖✨
+    </button>
+    <div style="margin-top: 16px;">
+      <a href="/" class="btn-soft">← Back to To-Dos</a>
+    </div>
+  </div>
+
+  <script>
+    const pwInput = document.getElementById('diary-unlock-pw');
+    const errEl = document.getElementById('lock-error');
+    async function unlockDiary() {
+      errEl.style.display = 'none';
+      const password = pwInput.value.trim();
+      if (!password) { errEl.textContent = 'Please enter your password 🌸'; errEl.style.display = 'block'; return; }
+      const res = await fetch('/api/auth/verify-diary-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        window.location.reload();
+      } else {
+        errEl.textContent = data.error || 'Incorrect password. Please try again!';
+        errEl.style.display = 'block';
+      }
+    }
+    document.getElementById('btn-unlock-diary').onclick = unlockDiary;
+    pwInput.onkeydown = e => { if (e.key === 'Enter') unlockDiary(); };
+  </script>
+
+  {% else %}
+  <!-- UNLOCKED DIARY -->
+  <div class="diary-header">
+    <div style="display:flex; align-items:center; gap:12px;">
+      <span style="font-size: 1.8rem;">📖</span>
+      <div>
+        <h2 style="margin:0; font-size:1.3rem; color:var(--accent-hover);">{{ username }}'s Secret Diary</h2>
+        <div style="font-size:0.8rem; color:var(--text-muted);">🔒 Password-protected personal space</div>
+      </div>
+    </div>
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
+      <a href="/" class="btn-soft">← Back to To-Dos</a>
+      <button type="button" id="btn-lock-diary" class="btn-soft" style="color:#be123c;">🔒 Lock Diary</button>
+    </div>
+  </div>
+
+  <div class="diary-layout">
+    <!-- SIDEBAR: PAST ENTRIES -->
+    <div class="diary-sidebar">
+      <button type="button" id="btn-new-entry" class="btn-primary bloom-hover" style="width:100%; justify-content:center; margin-bottom:12px;">
+        ✨ New Diary Entry
+      </button>
+      <input type="text" id="diary-search" class="form-input" placeholder="🔍 Search entries..." style="margin-bottom:12px; padding:8px 12px; font-size:0.88rem;" />
+      <div id="diary-entries-list" style="max-height: 460px; overflow-y: auto;"></div>
+    </div>
+
+    <!-- MAIN DIARY PAPER -->
+    <div class="diary-paper">
+      <div class="diary-washi"></div>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <label style="font-weight:700; font-size:0.85rem; color:var(--text-muted);">📅 Date:</label>
+          <input type="date" id="entry-date" class="form-input" style="width:auto; padding:6px 12px;" />
+        </div>
+        <div id="mood-picker" style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="mood-pill active" data-mood="🌸">🌸</button>
+          <button type="button" class="mood-pill" data-mood="😊">😊</button>
+          <button type="button" class="mood-pill" data-mood="🍵">🍵</button>
+          <button type="button" class="mood-pill" data-mood="☁️">☁️</button>
+          <button type="button" class="mood-pill" data-mood="🌧️">🌧️</button>
+          <button type="button" class="mood-pill" data-mood="✨">✨</button>
+          <button type="button" class="mood-pill" data-mood="💖">💖</button>
+          <button type="button" class="mood-pill" data-mood="🌙">🌙</button>
+        </div>
+      </div>
+
+      <input type="text" id="entry-title" class="form-input" placeholder="Give today's page a title... (optional)" style="margin-bottom:12px; font-weight:700; font-size:1.05rem;" />
+      <textarea id="entry-content" class="diary-textarea" placeholder="Dear Diary, today... 🌸"></textarea>
+
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-top:16px; gap:10px; flex-wrap:wrap;">
+        <button type="button" id="btn-delete-entry" class="btn-soft" style="display:none; color:#be123c;">🗑️ Delete Entry</button>
+        <div style="margin-left:auto; display:flex; gap:10px;">
+          <button type="button" id="btn-save-entry" class="btn-primary bloom-hover" style="padding:10px 24px;">
+            Save Page 🌸
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="diary-toast" class="toast-box"></div>
+
+  <script>
+    let entries = [];
+    let currentEntryId = null;
+    let selectedMood = '🌸';
+
+    const listEl = document.getElementById('diary-entries-list');
+    const dateEl = document.getElementById('entry-date');
+    const titleEl = document.getElementById('entry-title');
+    const contentEl = document.getElementById('entry-content');
+    const deleteBtn = document.getElementById('btn-delete-entry');
+    const searchEl = document.getElementById('diary-search');
+
+    dateEl.value = new Date().toISOString().split('T')[0];
+
+    function showToast(msg) {
+      const t = document.getElementById('diary-toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      setTimeout(() => { t.style.display = 'none'; }, 2600);
+    }
+
+    document.querySelectorAll('.mood-pill').forEach(btn => {
+      btn.onclick = () => {
+        selectedMood = btn.dataset.mood;
+        document.querySelectorAll('.mood-pill').forEach(b => b.classList.toggle('active', b === btn));
+      };
+    });
+
+    async function loadEntries() {
+      const res = await fetch('/api/diary');
+      if (res.status === 403) { window.location.reload(); return; }
+      if (res.ok) {
+        entries = await res.json();
+        renderEntries();
+      }
+    }
+
+    function renderEntries() {
+      const q = searchEl.value.trim().toLowerCase();
+      const filtered = entries.filter(e =>
+        !q || (e.title || '').toLowerCase().includes(q) || (e.content || '').toLowerCase().includes(q) || (e.entry_date || '').includes(q)
+      );
+      listEl.innerHTML = '';
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<p style="text-align:center; color:var(--text-muted); font-size:0.85rem; padding:20px 8px;">No diary pages yet. Write your first secret thought! 🌸</p>';
+        return;
+      }
+      filtered.forEach(e => {
+        const div = document.createElement('div');
+        div.className = `diary-entry-item ${e.id === currentEntryId ? 'active' : ''}`;
+        const preview = (e.content || '').slice(0, 55) + ((e.content || '').length > 55 ? '...' : '');
+        div.innerHTML = `
+          <div style="display:flex; justify-content:space-between; font-size:0.78rem; color:var(--text-muted); margin-bottom:4px;">
+            <span>${e.mood || '🌸'} ${e.entry_date}</span>
+          </div>
+          <div style="font-weight:700; font-size:0.92rem; margin-bottom:2px;">${escapeHtml(e.title || 'Untitled Page')}</div>
+          <div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(preview)}</div>
+        `;
+        div.onclick = () => openEntry(e);
+        listEl.appendChild(div);
+      });
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    function openEntry(e) {
+      currentEntryId = e.id;
+      dateEl.value = e.entry_date || new Date().toISOString().split('T')[0];
+      titleEl.value = e.title || '';
+      contentEl.value = e.content || '';
+      selectedMood = e.mood || '🌸';
+      document.querySelectorAll('.mood-pill').forEach(b => b.classList.toggle('active', b.dataset.mood === selectedMood));
+      deleteBtn.style.display = 'inline-flex';
+      renderEntries();
+    }
+
+    document.getElementById('btn-new-entry').onclick = () => {
+      currentEntryId = null;
+      dateEl.value = new Date().toISOString().split('T')[0];
+      titleEl.value = '';
+      contentEl.value = '';
+      selectedMood = '🌸';
+      document.querySelectorAll('.mood-pill').forEach(b => b.classList.toggle('active', b.dataset.mood === '🌸'));
+      deleteBtn.style.display = 'none';
+      renderEntries();
+      contentEl.focus();
+    };
+
+    document.getElementById('btn-save-entry').onclick = async () => {
+      const payload = {
+        entry_date: dateEl.value,
+        title: titleEl.value.trim(),
+        content: contentEl.value.trim(),
+        mood: selectedMood
+      };
+      if (!payload.content) { showToast('Please write something first! 🌸'); return; }
+      const url = currentEntryId ? `/api/diary/${currentEntryId}` : '/api/diary';
+      const method = currentEntryId ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (res.ok) {
+        currentEntryId = data.id;
+        deleteBtn.style.display = 'inline-flex';
+        showToast('Diary page saved safely! 🔒🌸');
+        await loadEntries();
+      } else {
+        showToast(data.error || 'Could not save entry.');
+      }
+    };
+
+    deleteBtn.onclick = async () => {
+      if (!currentEntryId || !confirm('Delete this diary page?')) return;
+      const res = await fetch(`/api/diary/${currentEntryId}`, { method: 'DELETE' });
+      if (res.ok) {
+        showToast('Entry deleted.');
+        document.getElementById('btn-new-entry').click();
+        await loadEntries();
+      }
+    };
+
+    document.getElementById('btn-lock-diary').onclick = async () => {
+      await fetch('/api/diary/lock', { method: 'POST' });
+      window.location.href = '/';
+    };
+
+    searchEl.oninput = renderEntries;
+    loadEntries();
+  </script>
+  {% endif %}
+</div>
+</body>
+</html>
