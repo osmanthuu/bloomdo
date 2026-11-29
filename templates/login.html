@@ -129,12 +129,17 @@
     <!-- SIGN UP FORM -->
     <div id="panel-register" class="auth-form-panel" style="{{ 'display: none;' if has_users else 'display: block;' }}">
       <div class="auth-notice">
-        🌸 First time here? Create your password to secure your personal to-do list!
+        🌸 First time here? Create your account to secure your personal to-do list!
       </div>
 
       <div class="form-group">
         <label class="form-label" for="reg-username">Choose a Username</label>
         <input type="text" id="reg-username" class="form-input" placeholder="e.g. mia, lily, alex" autocomplete="username" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label" for="reg-email">Email (optional — for password recovery)</label>
+        <input type="email" id="reg-email" class="form-input" placeholder="your@email.com" autocomplete="email" />
       </div>
 
       <div class="form-group">
@@ -145,6 +150,52 @@
       <div class="form-group">
         <label class="form-label" for="reg-confirm">Confirm Password</label>
         <input type="password" id="reg-confirm" class="form-input" placeholder="Re-enter your password" autocomplete="new-password" />
+      </div>
+
+      <!-- Optional security questions toggle -->
+      <div style="margin-top:12px;">
+        <button type="button" id="toggle-security-btn" onclick="const s=document.getElementById('security-questions-section'); s.style.display = s.style.display === 'none' ? 'block' : 'none'; this.textContent = s.style.display === 'block' ? '🔒 Hide Security Questions' : '🔑 Add Security Questions (optional)';"
+          style="background:none; border:1.5px dashed var(--accent); color:var(--accent); border-radius:12px; padding:6px 14px; font-size:0.82rem; cursor:pointer; width:100%;">
+          🔑 Add Security Questions (optional)
+        </button>
+
+        <div id="security-questions-section" style="display:none; margin-top:12px; padding:14px; background:rgba(255,255,255,0.6); border-radius:14px;">
+          <p style="font-size:0.78rem; color:var(--text-muted); margin-bottom:10px;">💡 These let you reset your password if you forget it, without needing email.</p>
+
+          <div class="form-group">
+            <label class="form-label" for="reg-sq1">Security Question 1</label>
+            <select id="reg-sq1" class="form-input" style="cursor:pointer;">
+              <option value="">— Choose a question —</option>
+              <option>What was the name of your first pet?</option>
+              <option>What is your mother's maiden name?</option>
+              <option>What city were you born in?</option>
+              <option>What was the name of your first school?</option>
+              <option>What is your favourite childhood book?</option>
+              <option>What was the make of your first car?</option>
+              <option>What is the name of your best childhood friend?</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-sa1">Your Answer</label>
+            <input type="text" id="reg-sa1" class="form-input" placeholder="Your answer (case-insensitive)" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="reg-sq2">Security Question 2 (optional)</label>
+            <select id="reg-sq2" class="form-input" style="cursor:pointer;">
+              <option value="">— Choose a question —</option>
+              <option>What is your favourite colour?</option>
+              <option>What was your childhood nickname?</option>
+              <option>What is the name of your favourite teacher?</option>
+              <option>What is the middle name of your oldest sibling?</option>
+              <option>What street did you grow up on?</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="reg-sa2">Your Answer</label>
+            <input type="text" id="reg-sa2" class="form-input" placeholder="Your answer (case-insensitive)" />
+          </div>
+        </div>
       </div>
 
       <button type="button" id="btn-submit-register" class="btn-primary bloom-hover" style="width: 100%; justify-content: center; padding: 12px; font-size: 1rem; margin-top: 14px;">

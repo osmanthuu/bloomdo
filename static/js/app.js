@@ -333,9 +333,9 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
 
   function promptLockedList(listName) {
-    const entered = prompt(`🔒 "${listName}" is a secret locked list. Enter master password:`);
+    const entered = prompt(`🔒 "${listName}" is a secret locked list. Enter your login password:`);
     if (entered) {
-      fetch('/api/auth/login', {
+      fetch('/api/auth/verify-diary-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ password: entered })
@@ -346,7 +346,7 @@ document.addEventListener('DOMContentLoaded', async () => {
           loadTasks().then(renderTasksList);
           renderListsMenu();
         } else {
-          showToast('Incorrect password for secret list! 🌸');
+          showToast(res.error || 'Incorrect password for secret list! 🌸');
         }
       });
     }
